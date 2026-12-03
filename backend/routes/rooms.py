@@ -23,7 +23,8 @@ def create_room():
         "players": [player],
         "words": {player: []},
         "scores": {player: 0},
-        "grid": []
+        "grid": [],
+        "in_progress": False
     }
 
     return jsonify({'roomId': roomId}), 201
@@ -37,6 +38,9 @@ def joinroom():
 
     if roomId not in rooms:
         return jsonify({"error": "room not found"}), 404
+
+    if rooms[roomId]["in_progress"]:
+        return jsonify({"error": "Game already in progress. You can join after this round."}), 409
 
     if player in rooms[roomId]["players"]:
         return jsonify({"error": "Player already in room"}), 400

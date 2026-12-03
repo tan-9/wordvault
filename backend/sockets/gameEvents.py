@@ -60,9 +60,14 @@ def register_socket_events(socketio):
             emit('error', {'message': 'Room not found'})
             return
 
+        if rooms[roomId]["in_progress"]:
+            emit("error", {"message": "Game already in progress"})
+            return
+
         grid, _, _ = generate_grid(size=GRID_SIZE, models=_LETTER_MODEL,
                                    drawn_words=_draw_words(rooms[roomId]))
         rooms[roomId]["grid"] = grid
+        rooms[roomId]["in_progress"] = True
         socketio.emit('game_started', {'grid': grid}, room=roomId)
 
     @socketio.on('join_room')
@@ -74,12 +79,11 @@ def register_socket_events(socketio):
             emit('error', {'message': 'Room not found'})
             return
 
-        join_room(roomId)
         if player not in rooms[roomId]["players"]:
-            rooms[roomId]["players"].append(player)
-            rooms[roomId]["words"][player] = []
-            rooms[roomId]["scores"][player] = 0
+            emit('error', {'message': 'Join the room before connecting.'})
+            return
 
+        join_room(roomId)
         emit_full_player_list(roomId)
         emit('player_joined', {'player_name': player}, room=roomId)
 
@@ -102,10 +106,12 @@ def register_socket_events(socketio):
         roomId = data.get('roomId')
 
         if roomId in rooms:
+            rooms[roomId]["in_progress"] = False
             room_data = {
                 'words': rooms[roomId]["words"],
                 'scores': rooms[roomId]["scores"],
-                'players': rooms[roomId]["players"]
+                'players': rooms[roomId]["players"],
+                'in_progress': False
             }
             print(f"Emitted 'game_stopped' to room with room id {roomId} {room_data}")
             emit('game_stopped', room_data, room=roomId, callback=lambda: print(f"game_stop delivered to room {roomId}"))
