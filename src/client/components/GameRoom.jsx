@@ -20,6 +20,7 @@ const GameRoom = () => {
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isStartingGame, setIsStartingGame] = useState(false);
   const [joinViaLink, setJoinViaLink] = useState(false);
+  const [joinError, setJoinError] = useState("");
   const [searchParams] = useSearchParams();
   const { mutateAsync: createRoomMutation } = useCreateRoom();
   const { mutateAsync: joinRoomMutation } = useJoinRoom();
@@ -59,15 +60,21 @@ const GameRoom = () => {
   };
 
   const joinRoom = async () => {
+    setJoinError("");
     try {
       const data = await joinRoomMutation({ roomId, player: playerName });
+      if (data.error) {
+        setJoinError(data.error);
+        return;
+      }
       if (data.message) {
+        setHasJoinedRoom(true);
         setInRoom(true);
         setRoomId(roomId);
         socket.emit("join_room", { roomId, player: playerName });
       }
-    } catch (e) {
-      console.error("Error joining room:", e);
+    } catch {
+      setJoinError("Couldn't connect to the room. Please try again.");
     }
   };
 
@@ -101,12 +108,10 @@ const GameRoom = () => {
           onChange={(e) => setPlayerName(e.target.value)}
           className="font-poppins text-lg w-full px-4 py-3 rounded-full border-2 border-blush-200 outline-none focus:border-blush-400 sm:text-base"
         />
+        {joinError && <p role="alert">{joinError}</p>}
         {joinViaLink ? (
           <button
-            onClick={() => {
-              joinRoom();
-              setHasJoinedRoom(true);
-            }}
+            onClick={joinRoom}
             disabled={!playerName}
             className="font-fredoka font-medium py-[14px] w-full rounded-full bg-gradient-to-br from-blush-300 to-blush-500 text-white text-lg shadow-md shadow-blush-300/40 border-none cursor-pointer transition-transform duration-200 hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100 sm:text-base sm:py-3"
           >
@@ -139,7 +144,6 @@ const GameRoom = () => {
               onClick={() => {
                 playSound();
                 joinRoom();
-                setHasJoinedRoom(true);
               }}
               disabled={!playerName || !roomId}
               className="font-fredoka font-medium py-[14px] w-full rounded-full bg-gradient-to-br from-mint-200 to-mint-300 text-plum text-lg shadow-md shadow-mint-300/40 border-none cursor-pointer transition-transform duration-200 hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100 sm:text-base sm:py-3"
