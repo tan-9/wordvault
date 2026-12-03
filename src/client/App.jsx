@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { toast, ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 import Grid from "./components/Grid.jsx";
 import Display from "./components/Display.jsx";
 import DisplayFormedWords from "./components/DisplayFormedWords.jsx";
@@ -19,6 +21,10 @@ const App = () => {
   } = useGame();
 
   useEffect(() => {
+    const onRoomError = ({ message }) => {
+      toast.error(message, { toastId: message });
+    };
+    socket.on("error", onRoomError);
     socket.on("connect", () => {
       console.log("Connected to server", socket.id);
     });
@@ -28,10 +34,11 @@ const App = () => {
     });
 
     return () => {
+      socket.off("error", onRoomError);
       socket.off("connect");
       socket.off("disconnect");
     };
-  }, []);
+  }, [socket]);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,6 +56,7 @@ const App = () => {
 
   return (
     <div className="min-h-screen flex flex-col items-center bg-cream bg-bgImg overflow-x-hidden">
+      <ToastContainer />
       <div
         className={`flex flex-col items-center py-4 ${isTimerActive ? "w-full max-w-3xl px-2" : "px-4"}`}
       >

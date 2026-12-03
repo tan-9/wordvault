@@ -16,7 +16,7 @@ def check_word():
     if roomId not in rooms:
         return jsonify({'error': 'Room not found'}), 404
 
-    isValid = len(word) > 3 and check(word.lower())
+    isValid = len(word) > 2 and check(word.lower())
 
     if isValid:
         score = calc_score(word)

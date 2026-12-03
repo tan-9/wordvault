@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { toast } from "react-toastify";
 import { useGame } from "../context/GameContext.jsx";
 import { useCreateRoom } from "../hooks/useCreateRoom";
 import { useJoinRoom } from "../hooks/useJoinRoom";
@@ -8,79 +9,72 @@ const GameRoom = () => {
   const {
     socket,
     setHasJoinedRoom,
+    roomId,
     setRoomId,
     playerName,
     setPlayerName,
     playSound,
   } = useGame();
-  const [roomId, setLocalRoomId] = useState("");
-  const [createdRoomId, setCreatedRoomId] = useState("");
+  const [manualRoomCode, setManualRoomCode] = useState("");
   const [players, setPlayers] = useState([]);
   const [inRoom, setInRoom] = useState(false);
-  const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isStartingGame, setIsStartingGame] = useState(false);
-  const [joinViaLink, setJoinViaLink] = useState(false);
-  const [joinError, setJoinError] = useState("");
   const [searchParams] = useSearchParams();
-  const { mutateAsync: createRoomMutation } = useCreateRoom();
+  const { mutateAsync: createRoomMutation, isPending: isCreatingRoom } = useCreateRoom();
   const { mutateAsync: joinRoomMutation } = useJoinRoom();
 
-  const currRoomId = createdRoomId || roomId;
-  const roomLink = `${window.location.origin}/wordvault/#/room?roomId=${currRoomId}`;
+  const inviteRoomId = searchParams.get("roomId")?.trim();
+  const roomToJoin = inviteRoomId || manualRoomCode.trim();
+  const roomLink = `${window.location.origin}/wordvault/#/room?roomId=${roomId}`;
 
-  useEffect(() => {
-    const urlRoomId = searchParams.get("roomId");
-    if (urlRoomId) {
-      setLocalRoomId(urlRoomId);
-      setJoinViaLink(true);
-      setIsCreatingRoom(false);
+  const copyToclipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(roomLink);
+      toast.success("Room link copied.", { toastId: "room-link-copied" });
+    } catch {
+      toast.error("Couldn't copy the room link.", { toastId: "room-link-copy-error" });
     }
-  }, [searchParams]);
-
-  const copyToclipboard = () => {
-    navigator.clipboard
-      .writeText(roomLink)
-      .then(() => alert("room link copied"))
-      .catch(() => alert("failed to copy"));
   };
 
   const createRoom = async () => {
     try {
       const data = await createRoomMutation(playerName);
-      setCreatedRoomId(data.roomId);
+      if (!data.roomId) {
+        throw new Error(data.error);
+      }
       setRoomId(data.roomId);
+      setHasJoinedRoom(true);
       setInRoom(true);
       socket.emit("join_room", {
         roomId: data.roomId,
         player: playerName,
       });
-    } catch (e) {
-      console.error("Error creating room", e);
+    } catch {
+      toast.error("Couldn't create the room. Please try again.");
     }
   };
 
   const joinRoom = async () => {
-    setJoinError("");
     try {
-      const data = await joinRoomMutation({ roomId, player: playerName });
+      const data = await joinRoomMutation({ roomId: roomToJoin, player: playerName });
       if (data.error) {
-        setJoinError(data.error);
+        toast.error(data.error, { toastId: data.error });
         return;
       }
       if (data.message) {
         setHasJoinedRoom(true);
         setInRoom(true);
-        setRoomId(roomId);
-        socket.emit("join_room", { roomId, player: playerName });
+        setRoomId(roomToJoin);
+        socket.emit("join_room", { roomId: roomToJoin, player: playerName });
       }
     } catch {
-      setJoinError("Couldn't connect to the room. Please try again.");
+      toast.error("Couldn't connect to the room. Please try again.");
     }
   };
 
   const startGame = () => {
     setIsStartingGame(true);
-    socket.emit("start_game", { roomId: currRoomId });
+    socket.emit("start_game", { roomId });
   };
 
   useEffect(() => {
@@ -99,7 +93,7 @@ const GameRoom = () => {
     return (
       <div className="font-poppins flex flex-col gap-4 p-6">
         <div className="text-center text-[21px] font-fredoka font-semibold text-plum">
-          Start a New Game
+          {inviteRoomId ? `Join Room ${inviteRoomId}` : "Start a New Game"}
         </div>
         <input
           type="text"
@@ -108,24 +102,13 @@ const GameRoom = () => {
           onChange={(e) => setPlayerName(e.target.value)}
           className="font-poppins text-lg w-full px-4 py-3 rounded-full border-2 border-blush-200 outline-none focus:border-blush-400 sm:text-base"
         />
-        {joinError && <p role="alert">{joinError}</p>}
-        {joinViaLink ? (
-          <button
-            onClick={joinRoom}
-            disabled={!playerName}
-            className="font-fredoka font-medium py-[14px] w-full rounded-full bg-gradient-to-br from-blush-300 to-blush-500 text-white text-lg shadow-md shadow-blush-300/40 border-none cursor-pointer transition-transform duration-200 hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100 sm:text-base sm:py-3"
-          >
-            Join game
-          </button>
-        ) : (
+        {!inviteRoomId && (
           <button
             onClick={() => {
               playSound();
               createRoom();
-              setIsCreatingRoom(true);
-              setHasJoinedRoom(true);
             }}
-            disabled={!playerName}
+            disabled={!playerName || isCreatingRoom}
             className="font-fredoka font-medium py-[14px] w-full rounded-full bg-gradient-to-br from-blush-300 to-blush-500 text-white text-lg shadow-md shadow-blush-300/40 border-none cursor-pointer transition-transform duration-200 hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100 sm:text-base sm:py-3"
           >
             Create Room and Join
@@ -133,19 +116,21 @@ const GameRoom = () => {
         )}
         {!isCreatingRoom && (
           <>
-            <input
-              type="text"
-              placeholder="Have a code?"
-              value={roomId}
-              onChange={(e) => setLocalRoomId(e.target.value)}
-              className="font-poppins text-lg w-full px-4 py-3 rounded-full border-2 border-mint-200 outline-none focus:border-mint-300 sm:text-base"
-            />
+            {!inviteRoomId && (
+              <input
+                type="text"
+                placeholder="Have a code?"
+                value={manualRoomCode}
+                onChange={(e) => setManualRoomCode(e.target.value)}
+                className="font-poppins text-lg w-full px-4 py-3 rounded-full border-2 border-mint-200 outline-none focus:border-mint-300 sm:text-base"
+              />
+            )}
             <button
               onClick={() => {
                 playSound();
                 joinRoom();
               }}
-              disabled={!playerName || !roomId}
+              disabled={!playerName.trim() || !roomToJoin}
               className="font-fredoka font-medium py-[14px] w-full rounded-full bg-gradient-to-br from-mint-200 to-mint-300 text-plum text-lg shadow-md shadow-mint-300/40 border-none cursor-pointer transition-transform duration-200 hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100 sm:text-base sm:py-3"
             >
               Join Room
@@ -159,7 +144,7 @@ const GameRoom = () => {
   return (
     <div className="font-poppins flex flex-col gap-4 p-6">
       <div className="text-lg break-all flex items-center gap-2 sm:text-base text-plum">
-        Room ID: <b>{currRoomId}</b>
+        Room ID: <b>{roomId}</b>
         <button
           onClick={copyToclipboard}
           className="w-7 h-7 ml-1.5 bg-transparent border-none cursor-pointer p-0"
