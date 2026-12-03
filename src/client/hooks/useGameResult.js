@@ -6,5 +6,6 @@ export const useGameResult = (roomId) => {
     queryKey: ["game-results", roomId],
     queryFn: () => getGameResults(roomId),
     enabled: !!roomId,
+    retry: (failureCount, error) => error.status !== 404 && failureCount < 3,
   });
 };

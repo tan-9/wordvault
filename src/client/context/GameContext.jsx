@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useMemo } from "react";
 import { io } from "socket.io-client";
+import { toast } from "react-toastify";
 import useAudio from "../hooks/useAudio";
 import { useValidateWord } from "../hooks/useValidateWord";
 
@@ -26,26 +27,30 @@ export const GameProvider = ({ children }) => {
     [validWords],
   );
 
-  const { data: validationResult } = useValidateWord(
+  const { data: validationResult, error: validationError } = useValidateWord(
     pendingWord,
     playerName,
     roomId,
   );
 
   useEffect(() => {
-    if (!validationResult || !pendingWord) return;
-
-    if (validationResult.is_Valid) {
-      const isDuplicate = validWords.some((item) => item.word === pendingWord);
-      if (!isDuplicate) {
-        setValidWords((prev) => [
-          ...prev,
-          { word: pendingWord, score: validationResult.score },
-        ]);
-      }
+    if (!pendingWord) return;
+    if (validationError) {
+      const message = validationError.status
+        ? validationError.message
+        : "Couldn't check the word. Please try again.";
+      toast.error(message, { toastId: message });
+    } else if (!validationResult) {
+      return;
+    } else if (validationResult.is_Valid) {
+      setValidWords((prev) =>
+        prev.some((item) => item.word === pendingWord)
+          ? prev
+          : [...prev, { word: pendingWord, score: validationResult.score }],
+      );
     }
     setPendingWord("");
-  }, [validationResult]);
+  }, [pendingWord, validationResult, validationError]);
 
   const addWord = (word) => {
     setPendingWord(word);
