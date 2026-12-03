@@ -6,5 +6,6 @@ export const useValidateWord = (word, player, roomId) => {
     queryKey: ["validateWord", word, player, roomId],
     queryFn: () => validateWord(word, player, roomId),
     enabled: !!word && !!player && !!roomId,
+    retry: false,
   });
 };

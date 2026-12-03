@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import Grid from "./components/Grid.jsx";
@@ -25,13 +25,6 @@ const App = () => {
       toast.error(message, { toastId: message });
     };
     socket.on("error", onRoomError);
-    socket.on("connect", () => {
-      console.log("Connected to server", socket.id);
-    });
-
-    socket.on("disconnect", () => {
-      console.log("Disconnected from server");
-    });
 
     return () => {
       socket.off("error", onRoomError);
@@ -41,18 +34,22 @@ const App = () => {
   }, [socket]);
 
   const navigate = useNavigate();
-  const location = useLocation();
+  const { pathname, search } = useLocation();
+  const checkedInitialLocation = useRef(false);
 
   useEffect(() => {
+    if (checkedInitialLocation.current) return;
+    checkedInitialLocation.current = true;
+
     const isReload =
       performance.getEntriesByType("navigation")[0]?.type === "reload";
-    const hasRoomId =
-      location.pathname.includes("room") || location.search.includes("roomId");
+    const isRoomLocation =
+      pathname === "/room" || new URLSearchParams(search).has("roomId");
 
-    if (isReload && hasRoomId) {
+    if (isReload && isRoomLocation) {
       navigate("/", { replace: true });
     }
-  }, []);
+  }, [navigate, pathname, search]);
 
   return (
     <div className="min-h-screen flex flex-col items-center bg-cream bg-bgImg overflow-x-hidden">
@@ -113,25 +110,9 @@ const App = () => {
                 resetGame();
                 setIsGameplayed(false);
               }}
-              style={{
-                display: "inline-block",
-                paddingLeft: "25px",
-                paddingRight: "25px",
-                paddingTop: "15px",
-                paddingBottom: "15px",
-                alignItems: "center",
-                justifyContent: "center",
-                marginTop: "6px",
-                boxShadow: "0 4px 10px rgba(255, 111, 168, 0.35)",
-                borderRadius: "100px",
-                background: "linear-gradient(145deg, #ff9dc4, #ff6fa8)",
-                color: "#fff",
-                fontFamily: "Fredoka, sans-serif",
-                fontWeight: 600,
-                fontSize: "16px",
-                border: "none",
-                cursor: "pointer",
-              }}
+              className="mt-[6px] inline-block cursor-pointer rounded-[100px] border-none
+                bg-[linear-gradient(145deg,#ff9dc4,#ff6fa8)] px-[25px] py-[15px]
+                font-fredoka text-[16px] font-semibold text-white shadow-[0_4px_10px_rgba(255,111,168,0.35)]"
             >
               Play Again
             </button>

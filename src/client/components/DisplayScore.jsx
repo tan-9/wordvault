@@ -16,8 +16,20 @@ const DisplayScore = () => {
   const { totalScore, validWords, roomId } = useGame();
   const [selectedPlayer, setSelectedPlayer] = useState(null);
 
-  const { data: gameResultsData } = useGameResult(roomId);
+  const { data: gameResultsData, error, isLoading } = useGameResult(roomId);
   const closePopup = () => setSelectedPlayer(null);
+
+  if (error) {
+    return (
+      <p role="alert">
+        Couldn't load game results. {error.status && error.message}
+      </p>
+    );
+  }
+
+  if (isLoading) {
+    return <p role="status">Loading game results…</p>;
+  }
 
   if (gameResultsData && gameResultsData.players.length > 1) {
     const sortedPlayers = [...gameResultsData.players].sort(

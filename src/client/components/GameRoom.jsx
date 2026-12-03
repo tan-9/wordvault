@@ -20,7 +20,8 @@ const GameRoom = () => {
   const [inRoom, setInRoom] = useState(false);
   const [isStartingGame, setIsStartingGame] = useState(false);
   const [searchParams] = useSearchParams();
-  const { mutateAsync: createRoomMutation, isPending: isCreatingRoom } = useCreateRoom();
+  const { mutateAsync: createRoomMutation, isPending: isCreatingRoom } =
+    useCreateRoom();
   const { mutateAsync: joinRoomMutation } = useJoinRoom();
 
   const inviteRoomId = searchParams.get("roomId")?.trim();
@@ -32,16 +33,15 @@ const GameRoom = () => {
       await navigator.clipboard.writeText(roomLink);
       toast.success("Room link copied.", { toastId: "room-link-copied" });
     } catch {
-      toast.error("Couldn't copy the room link.", { toastId: "room-link-copy-error" });
+      toast.error("Couldn't copy the room link.", {
+        toastId: "room-link-copy-error",
+      });
     }
   };
 
   const createRoom = async () => {
     try {
       const data = await createRoomMutation(playerName);
-      if (!data.roomId) {
-        throw new Error(data.error);
-      }
       setRoomId(data.roomId);
       setHasJoinedRoom(true);
       setInRoom(true);
@@ -49,26 +49,27 @@ const GameRoom = () => {
         roomId: data.roomId,
         player: playerName,
       });
-    } catch {
-      toast.error("Couldn't create the room. Please try again.");
+    } catch (error) {
+      toast.error(
+        error.status
+          ? error.message
+          : "Couldn't create the room. Please try again.",
+      );
     }
   };
 
   const joinRoom = async () => {
     try {
-      const data = await joinRoomMutation({ roomId: roomToJoin, player: playerName });
-      if (data.error) {
-        toast.error(data.error, { toastId: data.error });
-        return;
-      }
-      if (data.message) {
-        setHasJoinedRoom(true);
-        setInRoom(true);
-        setRoomId(roomToJoin);
-        socket.emit("join_room", { roomId: roomToJoin, player: playerName });
-      }
-    } catch {
-      toast.error("Couldn't connect to the room. Please try again.");
+      await joinRoomMutation({ roomId: roomToJoin, player: playerName });
+      setHasJoinedRoom(true);
+      setInRoom(true);
+      setRoomId(roomToJoin);
+      socket.emit("join_room", { roomId: roomToJoin, player: playerName });
+    } catch (error) {
+      const message = error.status
+        ? error.message
+        : "Couldn't connect to the room. Please try again.";
+      toast.error(message, { toastId: message });
     }
   };
 
