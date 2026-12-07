@@ -13,6 +13,8 @@ const socket = io(import.meta.env.VITE_BACKEND_URL, {
 export const GameProvider = ({ children }) => {
   const [roomId, setRoomId] = useState("");
   const [playerName, setPlayerName] = useState("");
+  const [playerToken, setPlayerToken] = useState("");
+  const [roundEndsAt, setRoundEndsAt] = useState(0);
   const [isTimerActive, setisTimerActive] = useState(false);
   const [isGameplayed, setIsGameplayed] = useState(false);
   const [hasJoinedRoom, setHasJoinedRoom] = useState(false);
@@ -31,6 +33,7 @@ export const GameProvider = ({ children }) => {
     pendingWord,
     playerName,
     roomId,
+    playerToken,
   );
 
   useEffect(() => {
@@ -65,8 +68,18 @@ export const GameProvider = ({ children }) => {
   };
 
   useEffect(() => {
-    socket.on("game_started", ({ grid }) => {
+    if (!roomId || !playerToken) return;
+    const joinSocketRoom = () =>
+      socket.emit("join_room", { roomId, playerToken });
+    socket.on("connect", joinSocketRoom);
+    if (socket.connected) joinSocketRoom();
+    return () => socket.off("connect", joinSocketRoom);
+  }, [roomId, playerToken]);
+
+  useEffect(() => {
+    socket.on("game_started", ({ grid, durationSeconds }) => {
       resetGame();
+      setRoundEndsAt(performance.now() + durationSeconds * 1000);
       setGrid(
         grid.map((row) =>
           row.map((letter) => (letter === "Q" ? "QU" : letter)),
@@ -95,6 +108,9 @@ export const GameProvider = ({ children }) => {
         setRoomId,
         playerName,
         setPlayerName,
+        playerToken,
+        setPlayerToken,
+        roundEndsAt,
         isTimerActive,
         setisTimerActive,
         isGameplayed,

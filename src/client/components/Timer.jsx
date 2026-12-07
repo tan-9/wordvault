@@ -1,35 +1,23 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useGame } from "../context/GameContext.jsx";
 
-const DURATION = 60; // seconds
-
 const Timer = () => {
-  const { socket, isTimerActive, setisTimerActive, roomId } = useGame();
-  const [timeLeft, setTimeLeft] = useState(DURATION);
-  const endTimeRef = useRef(null);
-
-  useEffect(() => {
-    if (isTimerActive) {
-      endTimeRef.current = Date.now() + DURATION * 1000;
-      setTimeLeft(DURATION);
-    } else {
-      endTimeRef.current = null;
-    }
-  }, [isTimerActive]);
+  const { roundEndsAt, isTimerActive, setisTimerActive } = useGame();
+  const [timeLeft, setTimeLeft] = useState(() =>
+    Math.max(0, Math.ceil((roundEndsAt - performance.now()) / 1000)),
+  );
 
   useEffect(() => {
     if (!isTimerActive) return;
 
     const tick = () => {
-      if (endTimeRef.current == null) return;
       const remaining = Math.max(
         0,
-        Math.ceil((endTimeRef.current - Date.now()) / 1000),
+        Math.ceil((roundEndsAt - performance.now()) / 1000),
       );
       setTimeLeft(remaining);
 
       if (remaining === 0) {
-        socket.emit("stop_game", { roomId });
         setisTimerActive(false);
       }
     };
@@ -45,19 +33,7 @@ const Timer = () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [isTimerActive, roomId, socket, setisTimerActive]);
-
-  useEffect(() => {
-    socket.on("game_stopped", () => {
-      console.log("Game stopped by a player");
-      setisTimerActive(false);
-      setTimeLeft(DURATION);
-    });
-
-    return () => {
-      socket.off("game_stopped");
-    };
-  }, []);
+  }, [isTimerActive, roundEndsAt, setisTimerActive]);
 
   const formatTime = (seconds) => {
     const minutes = Math.floor(seconds / 60);

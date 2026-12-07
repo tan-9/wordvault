@@ -14,15 +14,18 @@ async function request(path, options) {
   return response.json();
 }
 
-export function apiGet(path) {
-  return request(path);
+export function apiGet(path, token) {
+  return request(path, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
 }
 
-export function apiPost(path, body) {
+export function apiPost(path, body, token) {
   return request(path, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...(token && { Authorization: `Bearer ${token}` }),
     },
     body: JSON.stringify(body),
   });

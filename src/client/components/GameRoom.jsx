@@ -13,6 +13,7 @@ const GameRoom = () => {
     setRoomId,
     playerName,
     setPlayerName,
+    setPlayerToken,
     playSound,
   } = useGame();
   const [manualRoomCode, setManualRoomCode] = useState("");
@@ -43,12 +44,9 @@ const GameRoom = () => {
     try {
       const data = await createRoomMutation(playerName);
       setRoomId(data.roomId);
+      setPlayerToken(data.playerToken);
       setHasJoinedRoom(true);
       setInRoom(true);
-      socket.emit("join_room", {
-        roomId: data.roomId,
-        player: playerName,
-      });
     } catch (error) {
       toast.error(
         error.status
@@ -60,11 +58,14 @@ const GameRoom = () => {
 
   const joinRoom = async () => {
     try {
-      await joinRoomMutation({ roomId: roomToJoin, player: playerName });
+      const data = await joinRoomMutation({
+        roomId: roomToJoin,
+        player: playerName,
+      });
+      setPlayerToken(data.playerToken);
       setHasJoinedRoom(true);
       setInRoom(true);
       setRoomId(roomToJoin);
-      socket.emit("join_room", { roomId: roomToJoin, player: playerName });
     } catch (error) {
       const message = error.status
         ? error.message

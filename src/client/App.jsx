@@ -28,8 +28,6 @@ const App = () => {
 
     return () => {
       socket.off("error", onRoomError);
-      socket.off("connect");
-      socket.off("disconnect");
     };
   }, [socket]);
 
