@@ -1,14 +1,16 @@
 import logging
 import os
 import random
+from time import monotonic
 
 from flask import request
 from flask_socketio import join_room, leave_room, emit
 from logic.gridGenerator import build_ngram_model, generate_grid, seed_tiles
-from state import rooms, set_emit_full_player_list
+from state import member_name, rooms, set_emit_full_player_list
 from twl06 import check
 
 GRID_SIZE = 6
+ROUND_SECONDS = 60
 
 _WORD_LIST_PATH = os.path.join(
     os.path.dirname(__file__), "..", "logic", "word-lists", "allWords.txt"
@@ -48,16 +50,34 @@ def _draw_words(room):
 
 
 def register_socket_events(socketio):
+    # A socket has one active game membership. Multiple sockets may share a player.
+    bindings = {}
+
+    def bound_token(roomId, room):
+        binding = bindings.get(request.sid)
+        if binding and binding[0] == roomId and member_name(room, binding[1]) is not None:
+            return binding[1]
+
     def emit_full_player_list(roomId):
         socketio.emit('update_players', {'players': rooms[roomId]["players"]}, room=roomId)
 
     set_emit_full_player_list(emit_full_player_list)
 
+    def finish_round(roomId, room, deadline):
+        socketio.sleep(max(0, deadline - monotonic()))
+        if rooms.get(roomId) is room and room["deadline"] == deadline:
+            room["in_progress"] = False
+            socketio.emit('game_stopped', {'in_progress': False}, to=roomId)
+
     @socketio.on('start_game')
-    def on_start_game(data):
-        roomId = data.get('roomId')
-        if roomId not in rooms:
+    def on_start_game(data=None):
+        roomId = data.get('roomId') if isinstance(data, dict) else None
+        if not isinstance(roomId, str) or roomId not in rooms:
             emit('error', {'message': 'Room not found'})
+            return
+
+        if bound_token(roomId, rooms[roomId]) is None:
+            emit('error', {'message': 'Join the room before starting.'})
             return
 
         if rooms[roomId]["in_progress"]:
@@ -66,62 +86,64 @@ def register_socket_events(socketio):
 
         grid, _, _ = generate_grid(size=GRID_SIZE, models=_LETTER_MODEL,
                                    drawn_words=_draw_words(rooms[roomId]))
-        rooms[roomId]["grid"] = grid
-        rooms[roomId]["in_progress"] = True
-        socketio.emit('game_started', {'grid': grid}, room=roomId)
+        room = rooms[roomId]
+        room["grid"] = grid
+        room["round_members"] = set(room["members"])
+        room["words"] = {player: [] for player in room["players"]}
+        room["scores"] = {player: 0 for player in room["players"]}
+        room["in_progress"] = True
+        room["deadline"] = monotonic() + ROUND_SECONDS
+        socketio.start_background_task(finish_round, roomId, room, room["deadline"])
+        socketio.emit('game_started', {'grid': grid, 'durationSeconds': ROUND_SECONDS}, room=roomId)
 
     @socketio.on('join_room')
-    def on_join(data):
-        roomId = data['roomId']
-        player = data['player']
+    def on_join(data=None):
+        roomId = data.get('roomId') if isinstance(data, dict) else None
 
-        if roomId not in rooms:
+        if not isinstance(roomId, str) or roomId not in rooms:
             emit('error', {'message': 'Room not found'})
             return
 
-        if player not in rooms[roomId]["players"]:
+        token = data.get('playerToken')
+        player = member_name(rooms[roomId], token)
+        if player is None:
             emit('error', {'message': 'Join the room before connecting.'})
             return
 
+        previous = bindings.get(request.sid)
+        if previous and previous[0] != roomId:
+            leave_room(previous[0])
         join_room(roomId)
+        bindings[request.sid] = (roomId, token)
         emit_full_player_list(roomId)
         emit('player_joined', {'player_name': player}, room=roomId)
 
     @socketio.on('leave_room')
-    def on_leave(data):
-        roomId = data['roomId']
-        player = data['player']
+    def on_leave(data=None):
+        roomId = data.get('roomId') if isinstance(data, dict) else None
+        room = rooms.get(roomId) if isinstance(roomId, str) else None
+        token = bound_token(roomId, room) if room is not None else None
+        if token is None:
+            emit('error', {'message': 'Join the room before leaving.'})
+            return
 
-        if roomId in rooms and player in rooms[roomId]["players"]:
-            leave_room(roomId)
-            rooms[roomId]["players"].remove(player)
+        player = room["members"].pop(token)
+        room["players"].remove(player)
+        for sid, binding in list(bindings.items()):
+            if binding == (roomId, token):
+                del bindings[sid]
+                leave_room(roomId, sid=sid)
 
-            if not rooms[roomId]["players"]:
-                del rooms[roomId]
-            else:
-                emit_full_player_list(roomId)
-
-    @socketio.on('stop_game')
-    def on_stop_game(data):
-        roomId = data.get('roomId')
-
-        if roomId in rooms:
-            rooms[roomId]["in_progress"] = False
-            room_data = {
-                'words': rooms[roomId]["words"],
-                'scores': rooms[roomId]["scores"],
-                'players': rooms[roomId]["players"],
-                'in_progress': False
-            }
-            print(f"Emitted 'game_stopped' to room with room id {roomId} {room_data}")
-            emit('game_stopped', room_data, room=roomId, callback=lambda: print(f"game_stop delivered to room {roomId}"))
+        if not room["players"]:
+            del rooms[roomId]
         else:
-            emit('error', {'message': 'Room not found'})
+            emit_full_player_list(roomId)
 
     @socketio.on("connect")
     def handle_connect():
         print("A user connected:", request.sid)
 
     @socketio.on("disconnect")
-    def handle_disconnect():
+    def handle_disconnect(reason=None):
+        bindings.pop(request.sid, None)
         print("A user disconnected:", request.sid)

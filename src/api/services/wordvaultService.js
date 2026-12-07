@@ -1,11 +1,11 @@
 import { apiPost, apiGet } from "../client";
 
-export const validateWord = async (word, player, roomId) => {
-  return apiPost("/check_word", { word, player, roomId });
+export const validateWord = async (word, roomId, token) => {
+  return apiPost("/check_word", { word, roomId }, token);
 };
 
-export const getGameResults = async (roomId) => {
-  return apiGet(`/game-results/${roomId}`);
+export const getGameResults = async (roomId, token) => {
+  return apiGet(`/game-results/${roomId}`, token);
 };
 
 export const createRoom = async (player) => {

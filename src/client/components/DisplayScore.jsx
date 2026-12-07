@@ -13,10 +13,14 @@ import {
 import { useGameResult } from "../hooks/useGameResult";
 
 const DisplayScore = () => {
-  const { totalScore, validWords, roomId } = useGame();
+  const { totalScore, validWords, roomId, playerToken } = useGame();
   const [selectedPlayer, setSelectedPlayer] = useState(null);
 
-  const { data: gameResultsData, error, isLoading } = useGameResult(roomId);
+  const {
+    data: gameResultsData,
+    error,
+    isLoading,
+  } = useGameResult(roomId, playerToken);
   const closePopup = () => setSelectedPlayer(null);
 
   if (error) {
