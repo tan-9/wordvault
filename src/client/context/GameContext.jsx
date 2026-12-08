@@ -17,7 +17,10 @@ export const GameProvider = ({ children }) => {
   const [roundEndsAt, setRoundEndsAt] = useState(0);
   const [isTimerActive, setisTimerActive] = useState(false);
   const [isGameplayed, setIsGameplayed] = useState(false);
-  const [hasJoinedRoom, setHasJoinedRoom] = useState(false);
+  const [joinedMembership, setJoinedMembership] = useState(null);
+  const hasJoinedRoom =
+    joinedMembership?.roomId === roomId &&
+    joinedMembership.playerToken === playerToken;
   const [selectedLetters, setSelectedLetters] = useState([]);
   const [foundWords, setFoundWords] = useState([]);
   const [validWords, setValidWords] = useState([]);
@@ -69,11 +72,24 @@ export const GameProvider = ({ children }) => {
 
   useEffect(() => {
     if (!roomId || !playerToken) return;
-    const joinSocketRoom = () =>
-      socket.emit("join_room", { roomId, playerToken });
+    let active = true;
+    const joinSocketRoom = () => {
+      const socketId = socket.id;
+      socket.emit("join_room", { roomId, playerToken }, (joined) => {
+        if (active && socket.connected && socket.id === socketId && joined === true) {
+          setJoinedMembership({ roomId, playerToken });
+        }
+      });
+    };
+    const onDisconnect = () => setJoinedMembership(null);
     socket.on("connect", joinSocketRoom);
+    socket.on("disconnect", onDisconnect);
     if (socket.connected) joinSocketRoom();
-    return () => socket.off("connect", joinSocketRoom);
+    return () => {
+      active = false;
+      socket.off("connect", joinSocketRoom);
+      socket.off("disconnect", onDisconnect);
+    };
   }, [roomId, playerToken]);
 
   useEffect(() => {
@@ -116,7 +132,6 @@ export const GameProvider = ({ children }) => {
         isGameplayed,
         setIsGameplayed,
         hasJoinedRoom,
-        setHasJoinedRoom,
         selectedLetters,
         setSelectedLetters,
         foundWords,

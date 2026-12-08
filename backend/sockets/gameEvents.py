@@ -117,6 +117,7 @@ def register_socket_events(socketio):
         bindings[request.sid] = (roomId, token)
         emit_full_player_list(roomId)
         emit('player_joined', {'player_name': player}, room=roomId)
+        return True
 
     @socketio.on('leave_room')
     def on_leave(data=None):

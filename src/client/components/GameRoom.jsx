@@ -8,7 +8,7 @@ import { useJoinRoom } from "../hooks/useJoinRoom";
 const GameRoom = () => {
   const {
     socket,
-    setHasJoinedRoom,
+    hasJoinedRoom,
     roomId,
     setRoomId,
     playerName,
@@ -45,7 +45,6 @@ const GameRoom = () => {
       const data = await createRoomMutation(playerName);
       setRoomId(data.roomId);
       setPlayerToken(data.playerToken);
-      setHasJoinedRoom(true);
       setInRoom(true);
     } catch (error) {
       toast.error(
@@ -63,7 +62,6 @@ const GameRoom = () => {
         player: playerName,
       });
       setPlayerToken(data.playerToken);
-      setHasJoinedRoom(true);
       setInRoom(true);
       setRoomId(roomToJoin);
     } catch (error) {
@@ -75,19 +73,22 @@ const GameRoom = () => {
   };
 
   const startGame = () => {
+    if (!socket.connected || !hasJoinedRoom) return;
     setIsStartingGame(true);
     socket.emit("start_game", { roomId });
   };
 
   useEffect(() => {
     const onPlayersUpdated = ({ players }) => setPlayers(players);
-    const onError = () => setIsStartingGame(false);
+    const resetStarting = () => setIsStartingGame(false);
     socket.on("update_players", onPlayersUpdated);
-    socket.on("error", onError);
+    socket.on("error", resetStarting);
+    socket.on("disconnect", resetStarting);
 
     return () => {
       socket.off("update_players", onPlayersUpdated);
-      socket.off("error", onError);
+      socket.off("error", resetStarting);
+      socket.off("disconnect", resetStarting);
     };
   }, [socket]);
 
@@ -182,10 +183,10 @@ const GameRoom = () => {
             playSound();
             startGame();
           }}
-          disabled={isStartingGame}
+          disabled={!hasJoinedRoom || isStartingGame}
           className="font-fredoka py-[14px] w-full max-w-[200px] rounded-full bg-gradient-to-br from-blush-300 to-blush-500 text-white text-lg font-semibold shadow-md shadow-blush-300/40 border-none cursor-pointer transition-transform duration-200 hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100 sm:text-base sm:py-3"
         >
-          {isStartingGame ? "Starting..." : "START"}
+          {!hasJoinedRoom ? "Connecting..." : isStartingGame ? "Starting..." : "START"}
         </button>
       </div>
     </div>

@@ -40,7 +40,10 @@ class PlayerActionsTest(unittest.TestCase):
         return socket
 
     def bind(self, socket, member):
-        socket.emit("join_room", {"roomId": self.room_id, "playerToken": member["playerToken"]})
+        joined = socket.emit("join_room", {
+            "roomId": self.room_id, "playerToken": member["playerToken"],
+        }, callback=True)
+        self.assertIs(joined, True)
 
     def submit(self, member, word, **fields):
         return self.http.post("/check_word",
@@ -49,7 +52,8 @@ class PlayerActionsTest(unittest.TestCase):
 
     def test_start_requires_verified_socket_in_target_room(self):
         socket = self.connect()
-        socket.emit("join_room", {"roomId": self.room_id, "player": "Bob"})
+        joined = socket.emit("join_room", {"roomId": self.room_id, "player": "Bob"}, callback=True)
+        self.assertIsNot(joined, True)
         socket.emit("start_game", {"roomId": self.room_id})
         self.schedule.assert_not_called()
         self.assertFalse(self.room["in_progress"])
