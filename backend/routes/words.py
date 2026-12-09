@@ -20,7 +20,8 @@ def check_word():
     player = request_member(room, request)
     if player is None:
         return jsonify({'error': 'Room membership required'}), 403
-    if not room["in_progress"] or monotonic() >= room["deadline"]:
+    submitted_at = monotonic()
+    if not room["in_progress"] or submitted_at >= room["deadline"]:
         return jsonify({'error': 'Word submissions are closed'}), 409
     if request.authorization.token not in room["round_members"]:
         return jsonify({'error': 'Round participation required'}), 403
@@ -34,6 +35,9 @@ def check_word():
             word_data = {"word": word, "score": score}
             room["words"][player].append(word_data)
             room["scores"][player] += score
+            capture = room.get("_round_capture")
+            if capture is not None:
+                capture.record_word(player, word, score, submitted_at)
 
         return jsonify({'word': word, 'is_Valid': isValid, 'score': score, 'total_score': room["scores"][player]})
 

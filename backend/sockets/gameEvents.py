@@ -6,11 +6,13 @@ from time import monotonic
 from flask import request
 from flask_socketio import join_room, leave_room, emit
 from logic.gridGenerator import build_ngram_model, generate_grid, seed_tiles
+from round_telemetry import capture_round, save_round
 from state import member_name, rooms, set_emit_full_player_list
 from twl06 import check
 
 GRID_SIZE = 6
 ROUND_SECONDS = 60
+GENERATOR_VERSION = "v1"
 
 _WORD_LIST_PATH = os.path.join(
     os.path.dirname(__file__), "..", "logic", "word-lists", "allWords.txt"
@@ -52,6 +54,7 @@ def _draw_words(room):
 def register_socket_events(socketio):
     # A socket has one active game membership. Multiple sockets may share a player.
     bindings = {}
+    capture_enabled = bool(os.getenv("TIDB_HOST"))
 
     def bound_token(roomId, room):
         binding = bindings.get(request.sid)
@@ -67,7 +70,16 @@ def register_socket_events(socketio):
         socketio.sleep(max(0, deadline - monotonic()))
         if rooms.get(roomId) is room and room["deadline"] == deadline:
             room["in_progress"] = False
+            capture = room.pop("_round_capture", None)
+            scores = room["scores"].copy() if capture is not None else None
             socketio.emit('game_stopped', {'in_progress': False}, to=roomId)
+            if capture is not None:
+                try:
+                    save_round(capture, scores)
+                except Exception:
+                    logging.getLogger(__name__).exception(
+                        "Could not save baseline round %s", capture.round_id
+                    )
 
     @socketio.on('start_game')
     def on_start_game(data=None):
@@ -84,15 +96,21 @@ def register_socket_events(socketio):
             emit("error", {"message": "Game already in progress"})
             return
 
-        grid, _, _ = generate_grid(size=GRID_SIZE, models=_LETTER_MODEL,
-                                   drawn_words=_draw_words(rooms[roomId]))
         room = rooms[roomId]
+        drawn_words = _draw_words(room)
+        grid, _, _ = generate_grid(size=GRID_SIZE, models=_LETTER_MODEL,
+                                   drawn_words=drawn_words)
         room["grid"] = grid
         room["round_members"] = set(room["members"])
         room["words"] = {player: [] for player in room["players"]}
         room["scores"] = {player: 0 for player in room["players"]}
         room["in_progress"] = True
-        room["deadline"] = monotonic() + ROUND_SECONDS
+        started = monotonic()
+        room["deadline"] = started + ROUND_SECONDS
+        if capture_enabled:
+            room["_round_capture"] = capture_round(
+                grid, drawn_words, GENERATOR_VERSION, started, ROUND_SECONDS, room["members"]
+            )
         socketio.start_background_task(finish_round, roomId, room, room["deadline"])
         socketio.emit('game_started', {'grid': grid, 'durationSeconds': ROUND_SECONDS}, room=roomId)
 
@@ -130,6 +148,9 @@ def register_socket_events(socketio):
 
         player = room["members"].pop(token)
         room["players"].remove(player)
+        capture = room.get("_round_capture")
+        if capture is not None and monotonic() < room["deadline"]:
+            capture.players[player].left_early = True
         for sid, binding in list(bindings.items()):
             if binding == (roomId, token):
                 del bindings[sid]
