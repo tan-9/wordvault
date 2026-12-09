@@ -1,10 +1,13 @@
 import json
+import logging
 import os
 import ssl
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from hashlib import sha256
 from uuid import uuid4
+
+REQUIRED_TIDB_SETTINGS = ("TIDB_HOST", "TIDB_USER", "TIDB_PASSWORD")
 
 
 @dataclass
@@ -58,6 +61,17 @@ def connect_to_tidb():
         read_timeout=5,
         write_timeout=5,
     )
+
+
+def check_tidb_connection():
+    try:
+        with connect_to_tidb() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+    except Exception:
+        logging.getLogger(__name__).exception("Baseline recording: TiDB connection check failed")
+    else:
+        print("Baseline recording: TiDB connection verified", flush=True)
 
 
 def save_round(capture, scores):

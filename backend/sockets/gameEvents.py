@@ -1,12 +1,14 @@
 import logging
 import os
 import random
+from functools import partial
 from time import monotonic
 
 from flask import request
 from flask_socketio import join_room, leave_room, emit
 from logic.gridGenerator import build_ngram_model, generate_grid, seed_tiles
-from round_telemetry import capture_round, save_round
+from round_telemetry import REQUIRED_TIDB_SETTINGS, capture_round, check_tidb_connection, save_round
+from solve_baseline_rounds import solve_board, solve_completed_round
 from state import member_name, rooms, set_emit_full_player_list
 from twl06 import check
 
@@ -54,7 +56,18 @@ def _draw_words(room):
 def register_socket_events(socketio):
     # A socket has one active game membership. Multiple sockets may share a player.
     bindings = {}
-    capture_enabled = bool(os.getenv("TIDB_HOST"))
+    missing_settings = [name for name in REQUIRED_TIDB_SETTINGS if not os.getenv(name)]
+    capture_enabled = not missing_settings
+    run_solver = solve_board
+    if capture_enabled:
+        if socketio.async_mode == "eventlet":
+            from eventlet import tpool
+
+            run_solver = partial(tpool.execute, solve_board)
+        print("Baseline recording enabled. Checking TiDB connection.", flush=True)
+        socketio.start_background_task(check_tidb_connection)
+    else:
+        print(f"Baseline recording disabled. Missing {', '.join(missing_settings)}.", flush=True)
 
     def bound_token(roomId, room):
         binding = bindings.get(request.sid)
@@ -68,18 +81,31 @@ def register_socket_events(socketio):
 
     def finish_round(roomId, room, deadline):
         socketio.sleep(max(0, deadline - monotonic()))
-        if rooms.get(roomId) is room and room["deadline"] == deadline:
-            room["in_progress"] = False
-            capture = room.pop("_round_capture", None)
-            scores = room["scores"].copy() if capture is not None else None
-            socketio.emit('game_stopped', {'in_progress': False}, to=roomId)
-            if capture is not None:
-                try:
-                    save_round(capture, scores)
-                except Exception:
-                    logging.getLogger(__name__).exception(
-                        "Could not save baseline round %s", capture.round_id
-                    )
+        if rooms.get(roomId) is not room or room["deadline"] != deadline:
+            return
+
+        room["in_progress"] = False
+        capture = room.pop("_round_capture", None)
+        scores = room["scores"].copy()
+        socketio.emit('game_stopped', {'in_progress': False}, to=roomId)
+        if capture is None:
+            return
+
+        try:
+            save_round(capture, scores)
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Could not save baseline round %s", capture.round_id
+            )
+            return
+
+        print(f"Baseline round saved: {capture.round_id}", flush=True)
+        try:
+            solve_completed_round(capture.round_id, capture.board, run_solver)
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Could not save baseline solution for round %s", capture.round_id
+            )
 
     @socketio.on('start_game')
     def on_start_game(data=None):

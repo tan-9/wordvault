@@ -36,6 +36,34 @@ def solve_board(board):
     return sorted(found)
 
 
+def save_solution(connection, round_id, words):
+    from pymysql.err import IntegrityError
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """INSERT INTO baseline_solutions
+                   (round_id, dictionary_version, solver_version, words, word_count)
+                   VALUES (%s, %s, %s, %s, %s)""",
+                (round_id, DICTIONARY_VERSION, SOLVER_VERSION, json.dumps(words), len(words)),
+            )
+    except IntegrityError as error:
+        # A concurrent backfill or round-end task has already stored this version.
+        if error.args[0] != 1062:
+            raise
+        connection.rollback()
+        return False
+    connection.commit()
+    return True
+
+
+def solve_completed_round(round_id, board, run_solver):
+    words = run_solver(board)
+    with connect_to_tidb() as connection:
+        if save_solution(connection, round_id, words):
+            print(f"Baseline solution saved: {round_id} ({len(words)} words)", flush=True)
+
+
 def solve_pending_rounds(limit):
     with connect_to_tidb() as connection:
         with connection.cursor() as cursor:
@@ -50,17 +78,12 @@ def solve_pending_rounds(limit):
                 (DICTIONARY_VERSION, SOLVER_VERSION, limit),
             )
             rows = cursor.fetchall()
-            connection.commit()
-            for round_id, board_json in rows:
-                words = solve_board(json.loads(board_json))
-                cursor.execute(
-                    """INSERT INTO baseline_solutions
-                       (round_id, dictionary_version, solver_version, words, word_count)
-                       VALUES (%s, %s, %s, %s, %s)""",
-                    (round_id, DICTIONARY_VERSION, SOLVER_VERSION, json.dumps(words), len(words)),
-                )
-                connection.commit()
-    return len(rows)
+        connection.commit()
+        saved = 0
+        for round_id, board_json in rows:
+            words = solve_board(json.loads(board_json))
+            saved += save_solution(connection, round_id, words)
+        return saved
 
 
 if __name__ == "__main__":
