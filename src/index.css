@@ -47,7 +47,17 @@ body {
   overflow-x: hidden;
   position: relative;
   -webkit-overflow-scrolling: touch;
-  background-color: #fffaf3;
+  background-color: theme("colors.parchment");
+  background-image:
+    radial-gradient(circle at 2px 2px, #ce688361 1px, transparent 1.5px),
+    radial-gradient(circle at 14px 14px, #63a89a66 1px, transparent 1.5px),
+    radial-gradient(ellipse at top left, #ce688324, transparent 55%),
+    radial-gradient(ellipse at bottom right, #63a89a33, transparent 60%);
+  background-size:
+    24px 24px,
+    24px 24px,
+    100% 100%,
+    100% 100%;
 }
 
 @media screen and (max-width: 768px) {

@@ -76,7 +76,12 @@ export const GameProvider = ({ children }) => {
     const joinSocketRoom = () => {
       const socketId = socket.id;
       socket.emit("join_room", { roomId, playerToken }, (joined) => {
-        if (active && socket.connected && socket.id === socketId && joined === true) {
+        if (
+          active &&
+          socket.connected &&
+          socket.id === socketId &&
+          joined === true
+        ) {
           setJoinedMembership({ roomId, playerToken });
         }
       });

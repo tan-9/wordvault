@@ -183,13 +183,7 @@ const Grid = () => {
   }, [isDragging]);
 
   return (
-    <div
-      style={{
-        borderRadius: "20px",
-        padding: 0,
-        boxSizing: "border-box",
-      }}
-    >
+    <div className="game-grid-frame">
       <div
         className="relative"
         style={{

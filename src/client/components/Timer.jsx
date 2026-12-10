@@ -43,7 +43,7 @@ const Timer = () => {
 
   return (
     <div className="flex flex-col gap-2 items-center">
-      <div className="text-lg font-fredoka font-semibold text-plum">
+      <div className="font-mono text-lg font-semibold tabular-nums text-plum">
         {isTimerActive ? `⏳ ${formatTime(timeLeft)}` : "Press Start to Begin"}
       </div>
     </div>

@@ -1,0 +1,112 @@
+.postcard,
+.game-grid-frame {
+  border-radius: 7px;
+}
+
+.postcard {
+  overflow: hidden;
+  border: 8px solid transparent;
+  background:
+    linear-gradient(
+        theme("colors.postcard-paper"),
+        theme("colors.postcard-paper")
+      )
+      padding-box,
+    repeating-linear-gradient(
+        120deg,
+        #ce6883 0 11px,
+        #fff6e6 11px 19px,
+        theme("colors.airmail-green") 19px 30px,
+        #fff6e6 30px 38px
+      )
+      border-box;
+  color: #50354b;
+  text-align: left;
+  box-shadow:
+    2px 4px 0 #eddfd3,
+    3px 7px 16px #75465819;
+}
+
+.postcard-stamp {
+  aspect-ratio: 2 / 1;
+  /* Frame the ink within the PNG's transparent margins. */
+  background: url("../../assets/post stamp.png") 42% center / 145% auto
+    no-repeat;
+}
+
+.postcard-words {
+  max-height: min(9.5rem, 36vh);
+  overflow-y: auto;
+  scrollbar-color: #b48c9a #fff6e6;
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+}
+
+.postcard-words:focus-visible {
+  outline: 2px solid #7a3b5e;
+  outline-offset: 2px;
+}
+
+.postcard-standing {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.875rem;
+}
+
+.postcard-envelope summary::-webkit-details-marker {
+  display: none;
+}
+
+.postcard-envelope[open] .postcard-chevron {
+  display: inline-block;
+  transform: rotate(180deg);
+}
+
+.postcard-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid #b48c9a;
+  border-radius: 3px;
+  background: #f4e4e7;
+  color: #703952;
+  font:
+    600 0.875rem/1.4 ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.postcard-action:hover:enabled {
+  background: #ecd3dc;
+}
+
+.postcard-action:active:enabled {
+  transform: translate(1px, 1px);
+}
+
+.postcard-action:focus-visible,
+.postcard-field:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.postcard-action:disabled {
+  opacity: 0.55;
+}
+
+.postcard-field {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid #a48b96;
+  background: #fffdf7;
+  color: #50354b;
+  font-family: ui-monospace, monospace;
+}
