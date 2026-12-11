@@ -98,7 +98,7 @@ const GameRoom = () => {
   const busy = isCreatingRoom || isJoiningRoom;
 
   return (
-    <article className="postcard mt-3 w-full" aria-labelledby="room-heading">
+    <article className="postcard w-full" aria-labelledby="room-heading">
       <div className="px-4 pb-5 pt-4 sm:px-7 sm:pb-6">
         <header className="flex items-baseline justify-between gap-3 border-b border-[#dcccbf] pb-2 font-mono text-xs text-[#735066]">
           <span className="font-semibold uppercase tracking-widest">

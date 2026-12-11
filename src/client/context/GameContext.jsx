@@ -1,8 +1,16 @@
-import { createContext, useContext, useState, useEffect, useMemo } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { io } from "socket.io-client";
 import { toast } from "react-toastify";
 import useAudio from "../hooks/useAudio";
 import { useValidateWord } from "../hooks/useValidateWord";
+import { useWordFeedback } from "../hooks/useWordFeedback";
 
 const GameContext = createContext(null);
 
@@ -25,46 +33,48 @@ export const GameProvider = ({ children }) => {
   const [foundWords, setFoundWords] = useState([]);
   const [validWords, setValidWords] = useState([]);
   const [grid, setGrid] = useState([]);
-  const [pendingWord, setPendingWord] = useState("");
+  const roundVersion = useRef(0);
+  const { mutateAsync: validate } = useValidateWord();
+  const { prepareAudio, playVerdict } = useWordFeedback();
 
   const totalScore = useMemo(
     () => validWords.reduce((sum, w) => sum + w.score, 0),
     [validWords],
   );
 
-  const { data: validationResult, error: validationError } = useValidateWord(
-    pendingWord,
-    playerName,
-    roomId,
-    playerToken,
-  );
-
-  useEffect(() => {
-    if (!pendingWord) return;
-    if (validationError) {
-      const message = validationError.status
-        ? validationError.message
+  const addWord = async (word) => {
+    if (!word || !roomId || !playerToken || !isTimerActive) return;
+    const version = roundVersion.current;
+    const roundIsCurrent = () =>
+      version === roundVersion.current && performance.now() < roundEndsAt;
+    if (!roundIsCurrent()) return;
+    prepareAudio();
+    let result;
+    try {
+      result = await validate({ word, roomId, token: playerToken });
+    } catch (error) {
+      if (!roundIsCurrent()) return;
+      const message = error.status
+        ? error.message
         : "Couldn't check the word. Please try again.";
       toast.error(message, { toastId: message });
-    } else if (!validationResult) {
       return;
-    } else if (validationResult.is_Valid) {
+    }
+    if (!roundIsCurrent()) return;
+    if (result.is_Valid) {
       setValidWords((prev) =>
-        prev.some((item) => item.word === pendingWord)
+        prev.some((item) => item.word === word)
           ? prev
-          : [...prev, { word: pendingWord, score: validationResult.score }],
+          : [...prev, { word, score: result.score }],
       );
     }
-    setPendingWord("");
-  }, [pendingWord, validationResult, validationError]);
-
-  const addWord = (word) => {
-    setPendingWord(word);
+    playVerdict(result.is_Valid);
   };
 
   const playSound = useAudio("button_click.wav");
 
   const resetGame = () => {
+    roundVersion.current += 1;
     setSelectedLetters([]);
     setFoundWords([]);
     setValidWords([]);
@@ -111,11 +121,13 @@ export const GameProvider = ({ children }) => {
     });
 
     socket.on("game_stopped", () => {
+      roundVersion.current += 1;
       setisTimerActive(false);
       setIsGameplayed(true);
     });
 
     return () => {
+      roundVersion.current += 1;
       socket.off("game_started");
       socket.off("game_stopped");
     };

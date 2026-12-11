@@ -11,7 +11,8 @@ const Grid = () => {
   const [isDragging, setIsDragging] = useState(false);
 
   //refs so handlers always see current values without stale closures
-  const isDraggingRef = useRef(false);
+  const dragPath = useRef([]);
+  const activePointer = useRef(null);
   const lastTileIdRef = useRef(null);
 
   const svgRef = useRef(null);
@@ -67,66 +68,47 @@ const Grid = () => {
 
   const handleDragStart = useCallback(
     (rowIdx, colIdx) => {
-      isDraggingRef.current = true;
-      lastTileIdRef.current = `${rowIdx}-${colIdx}`;
+      lastTileIdRef.current = `button-${rowIdx}-${colIdx}`;
+      dragPath.current = [{ rowIdx, colIdx, letter: grid[rowIdx][colIdx] }];
       setIsDragging(true);
-      setSelectedLetters([{ rowIdx, colIdx, letter: grid[rowIdx][colIdx] }]);
+      setSelectedLetters(dragPath.current);
     },
     [grid, setSelectedLetters],
   );
 
   const handleDrag = useCallback(
     (rowIdx, colIdx) => {
-      if (!isDraggingRef.current) return;
-      setSelectedLetters((prev) => {
-        if (!prev.length) return prev;
-        const lastLetter = prev[prev.length - 1];
-        const newLetter = {
-          rowIdx,
-          colIdx,
-          letter: grid[rowIdx][colIdx],
-        };
-
-        if (
-          prev
-            .slice(0, -1)
-            .some(
-              (letter) => letter.rowIdx === rowIdx && letter.colIdx === colIdx,
-            )
-        ) {
-          return prev;
-        }
-
-        if (!isAdjacent(lastLetter, newLetter)) {
-          return prev;
-        }
-
-        tileClick();
-        return [...prev, newLetter];
-      });
+      const path = dragPath.current;
+      const next = { rowIdx, colIdx, letter: grid[rowIdx][colIdx] };
+      if (!path.length || !isAdjacent(path[path.length - 1], next)) return;
+      if (path.some((tile) => tile.rowIdx === rowIdx && tile.colIdx === colIdx))
+        return;
+      dragPath.current = [...path, next];
+      setSelectedLetters(dragPath.current);
+      tileClick();
     },
     [grid, setSelectedLetters],
   );
 
-  const handleDragEnd = useCallback(() => {
-    if (!isDraggingRef.current) return;
+  const handleDragEnd = useCallback(
+    (event) => {
+      if (event.pointerId !== activePointer.current) return;
+      const path = dragPath.current;
+      activePointer.current = null;
+      dragPath.current = [];
+      lastTileIdRef.current = null;
 
-    isDraggingRef.current = false;
-    lastTileIdRef.current = null;
+      setIsDragging(false);
 
-    setIsDragging(false);
-
-    setSelectedLetters((prev) => {
-      const formedWord = prev.map((l) => l.letter).join("");
-      addWord(formedWord);
-      return [];
-    });
-  }, [addWord, setSelectedLetters]);
+      setSelectedLetters([]);
+      if (event.type === "pointerup")
+        addWord(path.map((tile) => tile.letter).join(""));
+    },
+    [addWord, setSelectedLetters],
+  );
 
   const selectTileAtPoint = useCallback(
     (clientX, clientY) => {
-      if (!isDraggingRef.current) return;
-
       const elt = document.elementFromPoint(clientX, clientY);
       const button = elt?.closest('[id^="button-"]');
       if (!button) return;
@@ -147,6 +129,8 @@ const Grid = () => {
 
   const handlePointerDown = useCallback(
     (e, rowIdx, colIdx) => {
+      if (activePointer.current !== null) return;
+      activePointer.current = e.pointerId;
       gridRef.current?.setPointerCapture?.(e.pointerId);
       tileClick();
       handleDragStart(rowIdx, colIdx);
@@ -156,6 +140,7 @@ const Grid = () => {
 
   const handlePointerMove = useCallback(
     (e) => {
+      if (e.pointerId !== activePointer.current) return;
       selectTileAtPoint(e.clientX, e.clientY);
     },
     [selectTileAtPoint],
@@ -246,6 +231,7 @@ const Grid = () => {
           onPointerMove={handlePointerMove}
           onPointerUp={handleDragEnd}
           onPointerCancel={handleDragEnd}
+          onLostPointerCapture={handleDragEnd}
         >
           {grid.map((row, rowIndex) =>
             row.map((letter, colIndex) => {

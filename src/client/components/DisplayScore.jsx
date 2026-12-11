@@ -181,7 +181,7 @@ const DisplayScore = () => {
   }
 
   return (
-    <article className="postcard mt-3 w-full" aria-label="Round results">
+    <article className="postcard w-full" aria-label="Round results">
       <div className="px-4 pb-5 pt-4 sm:px-7 sm:pb-6">
         <RoundResults />
         <footer className="mt-5 flex justify-end">

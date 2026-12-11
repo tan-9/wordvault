@@ -43,16 +43,16 @@ const App = () => {
   }, [navigate, pathname, search]);
 
   return (
-    <div className="min-h-screen flex flex-col items-center overflow-x-hidden">
+    <div className="flex min-h-screen flex-col items-center overflow-x-hidden supports-[height:100dvh]:min-h-dvh">
       <ToastContainer />
       <div
-        className={`flex w-full flex-col items-center py-4 ${isTimerActive ? "max-w-3xl px-2" : "max-w-xl px-4"}`}
+        className={`my-auto flex w-full flex-col items-center py-4 ${isTimerActive ? "max-w-3xl px-2" : "max-w-xl px-4"}`}
       >
         {!isGameplayed && <GameRoom />}
 
         {isTimerActive && (
           <div className="flex flex-col justify-center items-center w-full">
-            <div className="game-grid-frame bg-postcard-paper mt-5 mb-3 px-6 py-3 w-48 flex flex-col items-center justify-center">
+            <div className="game-grid-frame bg-postcard-paper mb-3 px-6 py-3 w-48 flex flex-col items-center justify-center">
               <Timer />
             </div>
             <div className="game-grid-frame flex flex-col items-center justify-center w-full max-w-5xl bg-postcard-paper shadow-xl shadow-blush-300/20 border border-blush-100 p-2 mt-8 md:p-4">
