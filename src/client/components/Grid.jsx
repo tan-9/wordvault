@@ -108,12 +108,24 @@ const Grid = () => {
   );
 
   const selectTileAtPoint = useCallback(
-    (clientX, clientY) => {
+    ({ clientX, clientY, pointerType }) => {
       const elt = document.elementFromPoint(clientX, clientY);
       const button = elt?.closest('[id^="button-"]');
       if (!button) return;
 
       if (lastTileIdRef.current === button.id) return;
+
+      if (pointerType === "touch") {
+        const rect = button.getBoundingClientRect();
+        const inset = Math.min(5, rect.width * 0.1, rect.height * 0.1);
+        if (
+          clientX < rect.left + inset ||
+          clientX > rect.right - inset ||
+          clientY < rect.top + inset ||
+          clientY > rect.bottom - inset
+        )
+          return;
+      }
 
       const btnIdx = button.id.split("-");
       const rowIdx = Number(btnIdx[1]);
@@ -141,7 +153,7 @@ const Grid = () => {
   const handlePointerMove = useCallback(
     (e) => {
       if (e.pointerId !== activePointer.current) return;
-      selectTileAtPoint(e.clientX, e.clientY);
+      selectTileAtPoint(e);
     },
     [selectTileAtPoint],
   );
@@ -218,10 +230,10 @@ const Grid = () => {
         </svg>
 
         <div
+          className="gap-[clamp(7px,2vw,9px)] md:gap-[clamp(4px,1vw,8px)]"
           style={{
             display: "grid",
             gridTemplateColumns: `repeat(${grid[0]?.length || 0}, minmax(0, 1fr))`,
-            gap: "clamp(4px, 1vw, 8px)",
             width: "100%",
             maxWidth: "100%",
             boxSizing: "border-box",
